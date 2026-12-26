@@ -217,14 +217,16 @@ class Distro(object):
             return None
 
         for pattern, distro_name in [
-            (_ubuntu_re, self.name),
+            (_ubuntu_re, None),
             (_debian_re, "Debian"),
             (_mint_re,   "Linux Mint"),
         ]:
             m = pattern.match(info)
             if m:
                 groups = m.groupdict()
-                name     = distro_name
+                name     = (groups.get("name") or "").strip() if distro_name is None else distro_name
+                if self.name and name != self.name:
+                    continue
                 version  = groups.get("version", "")
                 subver   = groups.get("subversion", "")
                 arch     = groups.get("arch", self.arch)
@@ -233,4 +235,4 @@ class Distro(object):
 
         # Fallback — unknown format, trust the distro config entirely
         log.debug("  parse_isoinfo: no pattern matched, using config values")
-        return self.name, self.version, "", self.arch
+        return None

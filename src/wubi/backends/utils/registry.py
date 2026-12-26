@@ -30,9 +30,11 @@ def get_value(key, subkey, attr):
         try:
             handle = winreg.OpenKey(hkey, subkey,
                                     access=winreg.KEY_READ | flags)
-            value, _ = winreg.QueryValueEx(handle, attr)
-            winreg.CloseKey(handle)
-            return value
+            try:
+                value, _ = winreg.QueryValueEx(handle, attr)
+                return value
+            finally:
+                winreg.CloseKey(handle)
         except OSError:
             continue
     return None
@@ -53,8 +55,8 @@ def set_value(key, subkey, attr, value):
         winreg.CloseKey(handle)
 
 def delete_key(key, subkey):
-    key = getattr(winreg, key)
+    hkey = getattr(winreg, key)
     try:
-        winreg.DeleteKey(key, subkey)
+        winreg.DeleteKeyEx(hkey, subkey, access=KEY_WOW64_64KEY)
     except Exception as err:
         log.exception("Cannot delete registry key %s\n%s" % (subkey, err))

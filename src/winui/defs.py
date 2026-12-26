@@ -242,10 +242,7 @@ TOKEN_ADJUST_PRIVILEGES = 0x0020
 TOKEN_QUERY = 0x0008
 SE_PRIVILEGE_ENABLED = 0x00000002
 
-CloseHandle = ctypes.windll.kernel32.CloseHandle
-SetFilePointerEx = ctypes.windll.kernel32.SetFilePointerEx
 SetEndOfFile = ctypes.windll.kernel32.SetEndOfFile
-WriteFile = ctypes.windll.kernel32.WriteFile
 OpenProcessToken = ctypes.windll.advapi32.OpenProcessToken
 GetCurrentProcess = ctypes.windll.kernel32.GetCurrentProcess
 LookupPrivilegeValue = ctypes.windll.advapi32.LookupPrivilegeValueW

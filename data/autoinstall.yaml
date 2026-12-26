@@ -6,7 +6,7 @@ autoinstall:
     layout: $(keyboard_layout)
     variant: $(keyboard_variant)
   timezone: $(timezone)
-  updates: no
+  updates: security
   identity:
     realname: $(realname)
     hostname: $(hostname)
@@ -17,10 +17,8 @@ autoinstall:
   source:
     id: $(source_id)
     search_drivers: true
-  storage:
-    layout:
-      name: direct
-      ptable: gpt
+  interactive-sections:
+    - storage
   drivers:
     install: true
   apt:
@@ -33,6 +31,6 @@ autoinstall:
   error-commands:
     - tar -czf /installer-logs.tar.gz /var/log/installer/
   shutdown: reboot
-  early-commands:
-    - ["/bin/sh", "/host$(custom_installation_dir)/hooks/early-command.sh",
-       "$(custom_installation_dir)"]
+  late-commands:
+    - ["/bin/sh", "/isodevice$(custom_installation_dir)/hooks/early-command.sh",
+       "/isodevice$(custom_installation_dir)"]

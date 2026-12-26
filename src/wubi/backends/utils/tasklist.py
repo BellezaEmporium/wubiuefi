@@ -147,7 +147,7 @@ class Task(object):
             self._notify_listeners(message)
 
     def finish(self):
-        if self.status == Task.COMPLETED:
+        if self.status in (Task.COMPLETED, Task.FAILED, Task.CANCELLED):
             return
         message = "Finished %s" % self.name
         log.debug(message)
@@ -166,6 +166,13 @@ class Task(object):
         message = "Cancelling %s" % self.name
         self.log(message)
         self._notify_listeners(message)
+        _stack = [self]
+        while _stack:
+            _task = _stack.pop()
+            _event = getattr(_task, "_external_cancel_event", None)
+            if _event is not None:
+                _event.set()
+            _stack.extend(_task.subtasks)
 
     def is_cancelled(self):
         return self.status is Task.CANCELLED or \

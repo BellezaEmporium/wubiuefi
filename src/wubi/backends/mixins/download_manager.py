@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import logging
 
 from gettext import gettext as _
@@ -74,20 +73,15 @@ class DownloadMixin(BackendProtocol):
     def copy_iso(self, iso_path: str, associated_task) -> bool:
         if not iso_path:
             return False
-        dest      = join_path(self.info.install_dir, iso_path.split('/')[-1])
+        dest      = join_path(self.info.install_dir, os.path.basename(iso_path))
         check_iso = (
             associated_task.add_subtask(self.check_iso, description=_("Checking installation files"))
             if associated_task else self.check_iso
         )
         if not check_iso(iso_path):
             return False
-        if os.path.dirname(iso_path) == dest:
-            mover = (
-                associated_task.add_subtask(shutil.move, description=_("Copying installation files"))
-                if associated_task else shutil.move
-            )
-            log.debug(f"Moving {iso_path} > {dest}")
-            mover(iso_path, dest)
+        if os.path.normcase(os.path.abspath(iso_path)) == os.path.normcase(os.path.abspath(dest)):
+            log.debug(f"ISO already at destination {dest}")
         else:
             copier = (
                 associated_task.add_subtask(copy_file, description=_("Copying installation files"))
@@ -102,27 +96,30 @@ class DownloadMixin(BackendProtocol):
     def use_cd(self, associated_task) -> bool:
         if not self.iso_path:
             return False
+        source_iso = self.iso_path
         extract_iso = (
             associated_task.add_subtask(
                 copy_file,
-                description=_(f"Extracting files from {self.iso_path}"))
+                description=_(f"Extracting files from {source_iso}"))
             if associated_task else copy_file
         )
         self.info.iso_path = join_path(
-            self.info.install_dir, self.iso_path.split('/')[-1])
+            self.info.install_dir, os.path.basename(source_iso))
         try:
-            extract_iso(self.info.iso_path, self.info.iso_path)
+            if os.path.normcase(os.path.abspath(source_iso)) != os.path.normcase(os.path.abspath(self.info.iso_path)):
+                extract_iso(source_iso, self.info.iso_path)
         except Exception as err:
             log.error(err)
             self.info.cd_path = self.info.iso_path = None
             return False
-        self.info.cd_path = self.iso_path
+        self.info.cd_path = source_iso
         check_iso = (
             associated_task.add_subtask(self.check_iso, description=_("Checking installation files"))
             if associated_task else self.check_iso
         )
         if not check_iso(self.info.iso_path):
-            subversion = self.info.cd_distro.get_info(self.info.cd_path)[2]
+            cd_info = self.info.cd_distro.get_info(self.info.cd_path) if self.info.cd_distro else None
+            subversion = cd_info[2] if cd_info else ""
             if subversion.lower() in ("alpha", "beta", "release candidate"):
                 log.error(f"CD check failed, ignoring because CD is {subversion}")
             else:

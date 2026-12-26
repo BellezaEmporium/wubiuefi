@@ -1125,7 +1125,7 @@ language2lang_country = {
     "Venda (ZA)" : "ve_ZA",
     }
 
-language2lang_country = {
+_language2lang_country_short = {
     "Afrikaans" : "af_ZA",
     "Amharic" : "am_ET",
     "Aragonese" : "an_ES",
@@ -1238,6 +1238,7 @@ language2lang_country = {
     "Uzbek" : "uz_UZ",
     "Venda" : "ve_ZA",
 }
+language2lang_country.update(_language2lang_country_short)
 
 lang_country2language = dict([(v,k) for k,v in list(language2lang_country.items())])
 
@@ -1709,12 +1710,15 @@ n2fulllanguage = {
 
 distro2installer = {
     "ubuntu-desktop":           "subiquity",
+    "edubuntu-desktop":         "subiquity",
     "kubuntu-desktop":          "calamares",
-    "xubuntu-desktop":          "calamares",
+    "xubuntu-desktop":          "subiquity",
     "lubuntu-desktop":          "calamares",
-    "ubuntukylin-desktop":      "calamares",
-    "ubuntu-mate-desktop":      "calamares",
-    "budgie-desktop":           "calamares",
-    "ubuntustudio-desktop":     "calamares",
+    "ubuntucinnamon-desktop":   "subiquity",
+    "ubuntukylin-desktop":      "subiquity",
+    "ubuntu-mate-desktop":      "subiquity",
+    "ubuntu-budgie-desktop":    "subiquity",
+    "budgie-desktop":           "subiquity",
+    "ubuntustudio-desktop":     "subiquity",
 }
 

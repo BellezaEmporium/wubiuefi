@@ -42,6 +42,18 @@ class IsoMixin(BackendProtocol):
                         return iso, distro
         return None, None
 
+    def find_cd(self) -> tuple[str | None, object | None]:
+        for drive in self.info.drives:
+            if drive.type != 'cd':
+                continue
+            for distro in self.info.distros:
+                try:
+                    if distro.is_valid_cd(drive.path, check_arch=False):
+                        return drive.path, distro
+                except OSError:
+                    continue
+        return None, None
+
     def cache_iso_path(self) -> None:
         self.iso_path = None
         if self.info.distro is None:
@@ -92,6 +104,7 @@ class IsoMixin(BackendProtocol):
             proxy=self.info.web_proxy,
             skip_gpg=self.info.skip_md5_check,
             associated_task=associated_task,
+            trusted_keys_file=self.info.trusted_keys,
         )
 
     def check_file(

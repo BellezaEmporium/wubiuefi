@@ -54,6 +54,7 @@ class SysInfoMixin(BackendProtocol):
             self.info.locale = self.get_locale(self.info.language)
         self.info.total_memory_mb = self.get_total_memory_mb()
         self.info.iso_path, self.info.iso_distro = self.find_any_iso()
+        self.info.cd_path, self.info.cd_distro = self.find_cd()
 
     def fetch_host_info(self) -> None:
         log.debug("Fetching host info...")
@@ -84,17 +85,18 @@ class SysInfoMixin(BackendProtocol):
         self.info.username              = self.info.host_username
         self._is_already_configured     = False
 
-        # Recompute paths from the real exe location (skip in PyInstaller bundles)
-        if not hasattr(sys, '_MEIPASS'):
-            root_dir = os.path.abspath(
+        # Recompute paths from the real exe location (skip in PyInstaller/Nuitka bundles)
+        if not hasattr(sys, '_MEIPASS') and self.info.original_exe:
+            candidate = os.path.abspath(
                 os.path.join(os.path.dirname(self.info.original_exe), '..')
             )
-            self.info.root_dir         = root_dir
-            self.info.data_dir         = join_path(root_dir, 'data')
-            self.info.bin_dir          = join_path(root_dir, 'bin')
-            self.info.image_dir        = join_path(self.info.data_dir, 'images')
-            self.info.translations_dir = join_path(root_dir, 'translations')
-            self.info.locale_dir       = join_path(root_dir, 'translations')
+            if os.path.isdir(join_path(candidate, 'data')):
+                self.info.root_dir         = candidate
+                self.info.data_dir         = join_path(candidate, 'data')
+                self.info.bin_dir          = join_path(candidate, 'bin')
+                self.info.image_dir        = join_path(self.info.data_dir, 'images')
+                self.info.translations_dir = join_path(candidate, 'translations')
+                self.info.locale_dir       = join_path(candidate, 'translations')
 
     # ── Individual getters ────────────────────────────────────────
 
@@ -220,12 +222,13 @@ class SysInfoMixin(BackendProtocol):
         return icountry
 
     def get_timezone(self) -> str:
-        from ..data.mappings import country2tz, country_gmt2tz, gmt2tz
-        tz = country2tz.get(self.info.country)
-        tz = country_gmt2tz.get((self.info.country, self.info.gmt), tz)
+        from ..data.mappings import country2tz, country_gmt2tz, gmt2tz, icountry2country
+        country_code = icountry2country.get(self.info.country, self.info.country)
+        tz = country2tz.get(country_code)
+        tz = country_gmt2tz.get((country_code, self.info.gmt), tz)
         if not tz:
             tz = gmt2tz.get(self.info.gmt)
-        if not tz or "partition" not in str(tz).lower():
+        if not tz or "/" not in str(tz):
             tz = "America/New_York"
         log.debug(f"timezone={tz}")
         return tz
@@ -263,7 +266,7 @@ class SysInfoMixin(BackendProtocol):
         hkl        = ctypes.windll.user32.GetKeyboardLayout(0)
         locale_id  = hkl & 0x0000FFFF
         variant_id = hkl & 0xFFFFFFFF
-        layout  = win32_mappings.keymaps.get(locale_id) or str(self.info.country).lower()
+        layout  = win32_mappings.keymaps.get(locale_id) or "us"
         variant = win32_mappings.hkl2variant.get(variant_id) or ""
         log.debug(f"keyboard_layout={layout} variant={variant}")
         return layout, variant
@@ -320,7 +323,7 @@ class SysInfoMixin(BackendProtocol):
         return folder
 
     def _get_source_id(self) -> str:
-        from ..backend import SOURCE_ID_MAP
+        from ..data.consts import SOURCE_ID_MAP
         distro_obj  = getattr(self.info, 'distro', None)
         distro_name = (
             getattr(distro_obj, 'name', None)
@@ -353,14 +356,19 @@ class SysInfoMixin(BackendProtocol):
         return sid
 
     def get_installer_type(self) -> str:
-        from ..backend import DISTRO2INSTALLER
+        from ..data.consts import SOURCE_ID_MAP, DISTRO2INSTALLER
         distro_obj  = getattr(self.info, 'distro', None)
-        distro_name = (
-            getattr(distro_obj, 'name', None)
-            or getattr(self.info, 'distro_name', None)
-            or 'ubuntu'
-        ).lower().replace(' ', '-')
-        installer = DISTRO2INSTALLER.get(distro_name, "calamares")
+        explicit    = getattr(distro_obj, 'installer', None)
+        if isinstance(explicit, str) and explicit.strip():
+            installer = explicit.strip().lower()
+        else:
+            distro_name = (
+                getattr(distro_obj, 'name', None)
+                or getattr(self.info, 'distro_name', None)
+                or 'ubuntu'
+            ).lower().replace(' ', '-')
+            sid = SOURCE_ID_MAP.get(distro_name, distro_name)
+            installer = DISTRO2INSTALLER.get(sid, "calamares")
         log.debug(f"installer_type={installer}")
         return installer
 

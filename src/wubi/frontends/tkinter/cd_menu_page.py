@@ -36,9 +36,9 @@ class CDMenuPage(Page):
     def on_next(self):
         choice = self._choice_var.get()
         if choice == "install":
-            self.frontend.show_installation_settings()
+            self.info.run_task = "install"
         elif choice == "cdboot":
-            self.frontend.show_cdboot_page()
+            self.info.run_task = "cd_boot"
         else:
-            self.frontend.app.show_info()
-            self.frontend.stop()
+            self.info.run_task = "show_info"
+        self.frontend.stop()

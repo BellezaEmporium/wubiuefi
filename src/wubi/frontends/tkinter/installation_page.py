@@ -6,7 +6,7 @@ import gettext
 import logging
 
 from .page import Page
-from wubi.backends.mappings import (
+from wubi.backends.data.mappings import (
     reserved_usernames,
     lang_country2linux_locale,
     language2lang_country,
@@ -159,7 +159,8 @@ class InstallationPage(Page):
         if not distros:
             raise RuntimeError("No distributions are available.")
         self.distro_list["values"] = distros
-        self._distro_var.set(distros[0])
+        _preferred = next((d for d in distros if self.info.distro_name and d.lower() == self.info.distro_name.lower()), distros[0])
+        self._distro_var.set(_preferred)
         self.on_distro_change()
 
     def populate_drive_list(self) -> None:

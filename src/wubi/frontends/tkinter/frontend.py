@@ -56,6 +56,9 @@ class WindowsFrontend:
                 return
         log.info("Operation cancelled")
         self.app.info.quitting = True
+        tasklist = getattr(self, "_active_tasklist", None) or getattr(self, "tasklist", None)
+        if tasklist is not None:
+            tasklist.cancel()
         self.stop()
         self.root.quit()
 
@@ -79,7 +82,7 @@ class WindowsFrontend:
                 break
 
     def _wait_for_page(self) -> None:
-        from wubi.backends.tasklist import Task
+        from wubi.backends.utils.tasklist import Task
 
         self._page_done.clear()
 
@@ -107,7 +110,7 @@ class WindowsFrontend:
         from .accessibility_page import AccessibilityPage
         self.accessibility_page = AccessibilityPage(self.root, self)
         self.installation_page = InstallationPage(self.root, self)
-        self.show_page(self.installation_page)
+        self.show_page(self.accessibility_page)
         self.root.update()
         self._wait_for_page()
 
@@ -181,11 +184,13 @@ class WindowsFrontend:
 
         tasklist.callback = debug_callback
         self.tasklist = tasklist
+        self._active_tasklist = tasklist
         tasklist.start()
         log.debug(f"after start id={id(tasklist)} subtasks={len(tasklist.subtasks)}")
         self.show_page(self.progress_page)
         self.root.update()
         self._wait_for_page()
+        self._active_tasklist = None
         if tasklist.error:
             exc_type, exc_value, exc_tb = tasklist.error
             raise exc_value.with_traceback(exc_tb)

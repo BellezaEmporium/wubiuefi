@@ -11,21 +11,24 @@ from __future__ import annotations
 import subprocess
 import sys
 import os
-from src.version import version, revision, application_name
-
 ROOT            = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SRC             = os.path.join(ROOT, "wubiuefi", "src")
+SRC             = os.path.join(ROOT, "src")
 MAIN            = os.path.join(SRC, "wubi", "application.py")
-ICON            = os.path.join(ROOT, "wubiuefi", "data", "images", "Wubi.ico")
-DATA            = os.path.join(ROOT, "wubiuefi", "data")
-TRANSLATIONS    = os.path.join(ROOT, "wubiuefi", "build", "translations")
+ICON            = os.path.join(ROOT, "data", "images", "Wubi.ico")
+DATA            = os.path.join(ROOT, "data")
+WINBOOT         = os.path.join(ROOT, "build", "winboot")
+TRANSLATIONS    = os.path.join(ROOT, "build", "translations")
+
+sys.path.insert(0, SRC)
+from version import version, revision, application_name
 
 cmd = [
     sys.executable, "-m", "nuitka",
 
     # ── Output ────────────────────────────────────────────────────
-    "--onefile",                          # single .exe
-    "--output-dir=wubiuefi/dist",
+    #"--onefile",                          # single .exe
+    "--mode=standalone",
+    "--output-dir=dist",
     "--output-filename=wubi.exe",
 
     # ── Windows ───────────────────────────────────────────────────
@@ -45,9 +48,11 @@ cmd = [
     "--include-package=wubi.backends.utils",
     "--include-package=wubi.backends.data",
     "--include-package=wubi.frontends",
+    "--include-package-data=ttkbootstrap",
 
     # ── Data files ────────────────────────────────────────────────
     f"--include-data-dir={DATA}=data",
+    f"--include-data-dir={WINBOOT}=winboot",
     f"--include-data-dir={TRANSLATIONS}=translations",
     f"--include-data-files={os.path.join(SRC, 'version.py')}=version.py",
 

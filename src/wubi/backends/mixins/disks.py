@@ -80,15 +80,20 @@ class DiskMixin(BackendProtocol):
 
         log.debug(f"Extracting files from ISO {self.info.iso_path}")
         if self.info.distro.md5sums:
-            self.extract_file_from_iso(
-                self.info.iso_path, self.info.distro.md5sums, output_dir=bootdir)
-        self.extract_file_from_iso(
-            self.info.iso_path, self.info.distro.kernel, output_dir=bootdir)
-        self.extract_file_from_iso(
-            self.info.iso_path, self.info.distro.initrd, output_dir=bootdir)
+            if not self.extract_file_from_iso(
+                self.info.iso_path, self.info.distro.md5sums, output_dir=bootdir):
+                raise Exception(f"Could not extract {self.info.distro.md5sums} from ISO")
+        if not self.extract_file_from_iso(
+            self.info.iso_path, self.info.distro.kernel, output_dir=bootdir):
+            raise Exception(f"Could not extract {self.info.distro.kernel} from ISO")
+        if not self.extract_file_from_iso(
+            self.info.iso_path, self.info.distro.initrd, output_dir=bootdir):
+            raise Exception(f"Could not extract {self.info.distro.initrd} from ISO")
 
         self.info.kernel = join_path(bootdir, os.path.basename(self.info.distro.kernel))
         self.info.initrd = join_path(bootdir, os.path.basename(self.info.distro.initrd))
+        if not os.path.isfile(self.info.kernel) or not os.path.isfile(self.info.initrd):
+            raise Exception("Extracted kernel/initrd file is missing")
 
         if self.info.distro.md5sums:
             md5sums = join_path(bootdir, os.path.basename(self.info.distro.md5sums))
@@ -108,7 +113,7 @@ class DiskMixin(BackendProtocol):
         from ..utils import registry
         name = f'uninstall-{self.info.application_name}.exe'.replace(' ', '_').replace('__', '_')
         path = join_path(self.info.target_dir, name)
-        if os.path.splitext(self.info.original_exe)[-1] == '.exe':
+        if os.path.splitext(self.info.original_exe)[-1].lower() == '.exe':
             log.debug(f"Copying uninstaller {self.info.original_exe} -> {path}")
             shutil.copyfile(self.info.original_exe, path)
         uninstall_string = f'"{path}" --uninstall'
@@ -147,9 +152,12 @@ class DiskMixin(BackendProtocol):
             f"Note that in verbose mode, the logs may include the password.\n\n"
             f"The system will now reboot."
         )
-        replace_line_in_file(failure_hook, 'msg=', f'msg="{str(msg.encode("utf8"))}"')
+        escaped_msg = msg.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+        replace_line_in_file(failure_hook, 'msg=', f'msg="{escaped_msg}"')
 
         src  = join_path(self.info.image_dir, self.info.distro.name + '.ico')
+        if not os.path.isfile(src):
+            src = join_path(self.info.image_dir, 'Wubi.ico')
         dest = self.info.icon
         log.debug(f"Copying {src} -> {dest}")
         shutil.copyfile(src, dest)
@@ -215,7 +223,7 @@ class DiskMixin(BackendProtocol):
                 create_virtual_disk(path, size_mb)
 
     def extract_diskimage(self, associated_task=None) -> None:
-        xz = self.dimage_path
+        xz = self.info.dimage_path
         assert isinstance(xz, str), "dimage_path must be a string path"
         target_dir = self.info.disks_dir
         os.makedirs(target_dir, exist_ok=True)
@@ -244,10 +252,12 @@ class DiskMixin(BackendProtocol):
         associated_task.set_progress(0)
         proc = spawn_command([resize2fs, '-p', '-f', root, size_arg])
         assert proc.stdout is not None and proc.stderr is not None
-        threading.Thread(target=proc.stdout.read, daemon=True).start()
+        stdout = proc.stdout
+        stderr = proc.stderr
+        threading.Thread(target=stdout.read, daemon=True).start()
         buf = ''
         cancelled = False
-        for raw in iter(lambda: proc.stderr.read(1), b''):
+        for raw in iter(lambda: stderr.read(1), b''):
             ch = raw.decode('utf-8', 'replace')
             if ch in ('\r', '\n'):
                 m = re.search(r'(\d+(?:\.\d+)?)\s*%', buf)
@@ -279,13 +289,19 @@ class DiskMixin(BackendProtocol):
         if not prev or not os.path.isdir(prev):
             log.debug(f"Unable to find {prev}")
             return
+        normalized = os.path.normcase(os.path.normpath(prev))
+        system_roots = {os.path.normcase(os.path.normpath(p)) for p in (os.environ.get('SystemRoot', r'C:\Windows'), os.environ.get('ProgramFiles', r'C:\Program Files'), os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) if p}
+        has_marker = os.path.isdir(join_path(normalized, 'install'))
+        if len(normalized) <= 3 or os.path.dirname(normalized) == normalized or normalized in system_roots or not has_marker:
+            log.warning(f"Refusing to remove non-Wubi or system directory {prev!r}")
+            raise Exception(f"Refusing to remove non-Wubi or system directory {prev!r}")
         log.debug(f"Removing {prev}")
         try:
             rm_tree(prev)
         except OSError as e:
             if e.errno == 22:
                 log.exception("Unable to remove target directory.")
-                cmd = spawn_command(['chkdsk', '/F'])
+                cmd = spawn_command(['chkdsk', prev[:2], '/F'])
                 cmd.communicate(input=('Y' + os.linesep).encode())
                 raise errors.WubiCorruptionError
 

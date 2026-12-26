@@ -73,14 +73,14 @@ def download(
     log.debug(f"downloading {url} → {filename}")
 
     cancel_event = threading.Event()
+    if associated_task is not None:
+        associated_task._external_cancel_event = cancel_event
     progress_obj = DownloadProgress(associated_task, cancel_event)
-    proxies = {"http://": web_proxy, "https://": web_proxy} if web_proxy else {}
-
     dest = Path(filename) if filename else Path(url).name
     if dest.is_dir():
         dest = dest / Path(url).name
 
-    with httpx.Client(proxies=proxies, follow_redirects=True, timeout=httpx.Timeout(5.0, read=60.0)) as client:
+    with httpx.Client(proxy=web_proxy, follow_redirects=True, timeout=httpx.Timeout(5.0, read=60.0)) as client:
         with client.stream("GET", url) as response:
             response.raise_for_status()
             content_length = int(response.headers.get("content-length", 0))
@@ -107,6 +107,10 @@ def download(
 
     if cancel_event.is_set():
         raise Exception("Download cancelled by user")
+
+    if content_length and bytes_read != content_length:
+        dest.unlink(missing_ok=True)
+        raise IOError(f"Download incomplete: {bytes_read} of {content_length} bytes")
 
     for attempt in range(1, _MAX_OPEN_RETRIES + 1):
         try:

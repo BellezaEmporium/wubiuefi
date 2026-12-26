@@ -6,19 +6,10 @@ import os
 import hashlib
 import logging
 from pathlib import Path
-import subprocess
-import requests
-import gnupg
+import httpx
+import pgpy
 
 log = logging.getLogger("iso_verifier")
-
-UBUNTU_KEYS = [
-    "0x46181433FBB75451",
-    "0xD94AA3F0EFE21092",
-    "0x871920D1991BC93C",
-]
-
-KEYSERVER = "hkp://keyserver.ubuntu.com"
 
 
 # --------------------------------------------------
@@ -26,17 +17,17 @@ KEYSERVER = "hkp://keyserver.ubuntu.com"
 # --------------------------------------------------
 
 def fetch_text(url, proxy=None):
-    proxies = {"http": proxy, "https": proxy} if proxy else None
-    r = requests.get(url, proxies=proxies, timeout=30)
-    r.raise_for_status()
-    return r.text
+    with httpx.Client(proxy=proxy, follow_redirects=True, timeout=30) as client:
+        r = client.get(url)
+        r.raise_for_status()
+        return r.text
 
 
 def fetch_binary(url, proxy=None):
-    proxies = {"http": proxy, "https": proxy} if proxy else None
-    r = requests.get(url, proxies=proxies, timeout=30)
-    r.raise_for_status()
-    return r.content
+    with httpx.Client(proxy=proxy, follow_redirects=True, timeout=30) as client:
+        r = client.get(url)
+        r.raise_for_status()
+        return r.content
 
 
 # --------------------------------------------------
@@ -66,54 +57,47 @@ def sha256_file(path, associated_task=None):
 
 
 # --------------------------------------------------
-# GPG helpers
+# OpenPGP helpers
 # --------------------------------------------------
 
-def gpg_available():
-    return gnupg.GPG().version is not None
-
-
-def ensure_ubuntu_keys():
-
-    if not gpg_available():
-        return
-
-    try:
-        subprocess.run(
-            [
-                "gpg",
-                "--keyserver",
-                KEYSERVER,
-                "--recv-keys",
-                *UBUNTU_KEYS,
-            ],
-            capture_output=True,
-            timeout=30,
-        )
-    except Exception as e:
-        log.warning("Could not fetch Ubuntu GPG keys: %s", e)
-
-
-def verify_gpg(sig_file, data_file):
-
-    if not gpg_available():
-        log.warning("gpg not available — skipping signature check")
-        return None
-
-    ensure_ubuntu_keys()
-
-    try:
-        result = gnupg.GPG().verify_data(data_file, sig_file)
-        
-        if result.returncode == 0:
-            log.info("GPG signature OK")
-            return True
-
-        log.warning("GPG verification failed:\n%s", result.stderr)
+def verify_gpg(sig_file, data_file, trusted_keys_file):
+    if not trusted_keys_file:
+        log.error("Trusted OpenPGP keys are not configured")
         return False
 
+    try:
+        signature = pgpy.PGPSignature.from_blob(Path(sig_file).read_bytes())
+        key, other_keys = pgpy.PGPKey.from_blob(Path(trusted_keys_file).read_bytes())
+        trusted_keys = {
+            str(candidate.fingerprint): candidate
+            for candidate in (key, *other_keys.values())
+        }
+        signer = str(signature.signer).upper()
+        message = Path(data_file).read_bytes()
+        matching_keys = []
+
+        for candidate in trusted_keys.values():
+            key_ids = {str(candidate.fingerprint.keyid).upper()}
+            key_ids.update(
+                str(subkey.fingerprint.keyid).upper()
+                for subkey in candidate.subkeys.values()
+            )
+            if signer in key_ids:
+                matching_keys.append(candidate)
+
+        if not matching_keys:
+            log.warning("OpenPGP signature signer %s is not in the trusted keyring", signer)
+            return False
+
+        for candidate in matching_keys:
+            if bool(candidate.verify(message, signature)):
+                log.info("OpenPGP signature OK")
+                return True
+
+        log.warning("OpenPGP signature verification failed for trusted signer %s", signer)
+        return False
     except Exception as e:
-        log.warning("GPG verification error: %s", e)
+        log.warning("OpenPGP verification error: %s", e)
         return False
 
 
@@ -151,7 +135,8 @@ def parse_sha256sums(text, iso_name):
 def verify_iso(base_url, iso_path, install_dir,
                proxy=None,
                skip_gpg=False,
-               associated_task=None):
+               associated_task=None,
+               trusted_keys_file=None):
 
     iso_name = os.path.basename(iso_path)
 
@@ -194,10 +179,13 @@ def verify_iso(base_url, iso_path, install_dir,
             with open(sig_file, "wb") as f:
                 f.write(sig)
 
-            verify_gpg(sig_file, sha_file)
+            if verify_gpg(sig_file, sha_file, trusted_keys_file) is not True:
+                log.error("OpenPGP signature verification failed for SHA256SUMS")
+                return False
 
         except Exception as e:
-            log.warning("GPG verification skipped: %s", e)
+            log.error("OpenPGP verification failed: %s", e)
+            return False
 
     # -----------------------------
     # Find expected hash
@@ -207,9 +195,8 @@ def verify_iso(base_url, iso_path, install_dir,
 
     if not expected_hash:
 
-        log.warning(
-            "ISO not found in SHA256SUMS — skipping verification")
-        return True
+        log.error("ISO %s not found in SHA256SUMS", iso_name)
+        return False
 
     log.info("Expected SHA256: %s", expected_hash)
 

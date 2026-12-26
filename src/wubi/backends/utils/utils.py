@@ -85,22 +85,9 @@ def run_nonblocking_command(command, show_window=False):
     return process.pid
 
 def hash_password(password: str) -> str:
-    """
-    Produces a hashed password using SHA-512-crypt. 
-    It tries to use passlib or crypt if available, and falls back to a pure Python implementation if necessary.
-    """
-    try:
-        from passlib.hash import sha512_crypt
-        return sha512_crypt.hash(password)
-    except ImportError:
-        pass
-    try:
-        import crypt # type: ignore
-        return crypt.crypt(password, crypt.mksalt(crypt.METHOD_SHA512))
-    except (ImportError, AttributeError):
-        pass
-    # Python < 3.13 fallback implementation
-    return _sha512_crypt_pure(password)  # type: ignore
+    """Produces a hashed password using SHA-512-crypt via passlib."""
+    from passlib.hash import sha512_crypt
+    return sha512_crypt.hash(password)
 
 def get_file_hash(file_path, hash_name='md5', associated_task=None):
     if not file_path or not Path(file_path).is_file():
@@ -175,14 +162,11 @@ def reverse_list(lst):
 def read_file(file_path, binary=False):
     if not file_path or not Path(file_path).is_file():
         return
-    f = None
     if binary:
-        f = open(file_path, 'rb')
-    else:
-        f = open(file_path, 'r')
-    content = f.read()
-    f.close()
-    return content
+        with open(file_path, 'rb') as f:
+            return f.read()
+    with open(file_path, 'r', encoding='utf-8') as f:
+        return f.read()
 
 def write_file(path, content, mode='w', encoding='utf-8'):
     if isinstance(content, str):
@@ -193,46 +177,34 @@ def write_file(path, content, mode='w', encoding='utf-8'):
 def replace_line_in_file(file_path, old_line, new_line):
     if new_line[-1] != "\n":
         new_line += "\n"
-    f = open(file_path, 'r')
-    lines = f.readlines()
-    f.close()
-    f = open(file_path, 'w')
-    for i,line in enumerate(lines):
+    with open(file_path, 'r', encoding='utf-8') as f:
+        lines = f.readlines()
+    for i, line in enumerate(lines):
         if line.startswith(old_line):
             lines[i] = new_line
-    try:
+    with open(file_path, 'w', encoding='utf-8', newline='\n') as f:
         f.writelines(lines)
-    except Exception as err:
-        log.exception(err)
-    f.close()
 
 def remove_line_in_file(file_path, rm_line, ignore_case=False):
-    f = open(file_path, 'r')
-    lines = f.readlines()
-    f.close()
-    f = open(file_path, 'w')
+    with open(file_path, 'r', encoding='utf-8') as f:
+        lines = f.readlines()
     if ignore_case:
         rm_line = rm_line.lower()
-    for i,line in enumerate(lines):
-        if ignore_case:
-            line = line.lower()
-        if line.startswith(rm_line):
+    for i, line in enumerate(lines):
+        if (line.lower() if ignore_case else line).startswith(rm_line):
             lines[i] = ""
-    f.writelines(lines)
-    f.close()
+    with open(file_path, 'w', encoding='utf-8', newline='\n') as f:
+        f.writelines(lines)
 
 def find_line_in_file(file_path, text, endswith=False):
     if not file_path or not Path(file_path).is_file():
         return
-    if endswith and text[-1] != "\n":
-        text += "\n"
-    f = open(file_path, 'r')
-    lines = f.readlines()
-    f.close()
-    for line in lines:
-        if (endswith and line.endswith(text)) \
-        or (not endswith and line.startswith(text)):
-            return line[:-1]
+    with open(file_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            stripped = line.rstrip('\r\n')
+            if (endswith and stripped.endswith(text)) \
+            or (not endswith and stripped.startswith(text)):
+                return stripped
 
 def unix_path(path):
     """Convert Windows path to Unix-style path"""

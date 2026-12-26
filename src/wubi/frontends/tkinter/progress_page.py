@@ -2,7 +2,7 @@ import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
 from gettext import gettext as _
 
-from wubi.backends.tasklist import Task
+from wubi.backends.utils.tasklist import Task
 from .page import Page
 import logging
 

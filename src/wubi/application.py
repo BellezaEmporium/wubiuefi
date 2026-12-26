@@ -48,7 +48,6 @@ class Wubi:
             parse_args(self.info)
             setup_logger(self.info)
             log.info(self.info.full_version)
-            log.debug("sys.argv=%s", sys.argv)
             log.debug("Logfile: %s", self.info.log_file)
 
             self.backend = self._get_backend()
@@ -200,7 +199,9 @@ class Wubi:
             import time
             time.sleep(2)
             run_command(["shutdown", "-r", "-t", "00"])
-        threading.Thread(target=_do_reboot, daemon=True).start()
+        _thread = threading.Thread(target=_do_reboot, daemon=True)
+        _thread.start()
+        _thread.join()
 
     def _show_info(self) -> None:
         if self.backend:

@@ -111,7 +111,7 @@ def grant_privileges():
     ver = sys.getwindowsversion()
     if ver.platform < 2:
         return
-    handle = ctypes.c_long(0)
+    handle = wintypes.HANDLE()
     if defs.OpenProcessToken(defs.GetCurrentProcess(),
                              defs.TOKEN_ADJUST_PRIVILEGES | defs.TOKEN_QUERY,
                              byref(handle)):
@@ -154,5 +154,5 @@ def zero_file(file_handle, clear_bytes):
                    byref(n_bytes_written),
                    defs.NULL)
        if not result or not n_bytes_written.value:
-           log.exception("WriteFile() failed!")
+           raise OSError("WriteFile() failed")
        bytes_cleared += n_bytes_written.value

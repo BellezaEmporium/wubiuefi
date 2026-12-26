@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import logging
+import re
 import shutil
 
 from gettext import gettext as _
@@ -54,13 +56,23 @@ class PreseedMixin(BackendProtocol):
             source_id               = self._get_source_id(),
             custom_installation_dir = unix_path(autoinstall_base),
         )
-        content = template
-        for k, v in dic.items():
-            content = content.replace(f'$({k})', v if v is not None else '')
+        def substitute(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key not in dic:
+                return match.group(0)
+            raw = dic[key] if dic[key] is not None else ''
+            if key == 'custom_installation_dir':
+                return str(raw)
+            return json.dumps(raw, ensure_ascii=False)
+
+        content = re.sub(r'\$\((\w+)\)', substitute, template)
 
         autoinstall_dir = join_path(autoinstall_base, 'autoinstall')
         os.makedirs(autoinstall_dir, exist_ok=True)
         write_file(join_path(autoinstall_dir, 'autoinstall.yaml'), content)
+        # Cloud-init NoCloud requires user-data and meta-data in the seed directory
+        write_file(join_path(autoinstall_dir, 'user-data'), content)
+        write_file(join_path(autoinstall_dir, 'meta-data'), '')
 
     def create_preseed_diskimage(self, associated_task=None) -> None:
         source   = join_path(self.info.data_dir, 'preseed.disk')
@@ -94,13 +106,24 @@ class PreseedMixin(BackendProtocol):
         copy_file(source, join_path(target, 'preseed.cfg'))
 
     def modify_grub_configuration(self, associated_task=None) -> None:
-        installer     = getattr(self.info.distro, 'installer', 'subiquity')
+        installer = getattr(self.info.distro, 'installer', None)
+        if not isinstance(installer, str):
+            installer = 'subiquity'
+        installer = installer.strip().lower() or 'subiquity'
         template_file = join_path(self.info.data_dir, f'grub.install.{installer}.cfg')
         template      = read_file(template_file)
         if template is None:
             raise Exception(f"Could not read grub template: {template_file}")
         if isinstance(template, (bytes, bytearray, memoryview)):
             template = bytes(template).decode('utf-8', errors='ignore')
+
+        if installer == 'subiquity' and self.info.iso_path and self.info.custom_install:
+            iso_drive = os.path.splitdrive(self.info.iso_path)[0]
+            custom_drive = os.path.splitdrive(self.info.custom_install)[0]
+            if iso_drive and custom_drive and os.path.normcase(iso_drive) != os.path.normcase(custom_drive):
+                raise ValueError(
+                    f"ISO ({iso_drive}) and autoinstall seed ({custom_drive}) must be on the same volume for /isodevice"
+                )
 
         isopath = unix_path(self.info.iso_path) if self.info.iso_path else ""
         custom  = unix_path(self.info.custom_install) if self.info.custom_install else ""

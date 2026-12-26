@@ -19,6 +19,7 @@ from .utils.tasklist import ThreadedTaskList, Task
 from .utils.eject import eject_cd
 from .utils import join_path, run_command
 
+from .data.consts import SOURCE_ID_MAP, DISTRO2INSTALLER
 from .data.mappings import lang_country2linux_locale
 from .distro import Distro
 from .mixins import (SysInfoMixin, IsoMixin, DownloadMixin,
@@ -27,39 +28,6 @@ from .mixins import (SysInfoMixin, IsoMixin, DownloadMixin,
 from wubi import errors
 
 log = logging.getLogger("Backend")
-
-# ── Distro / installer lookup tables ─────────────────────────────────────────
-
-SOURCE_ID_MAP = {
-    "ubuntu":               "ubuntu-desktop",
-    "ubuntu-desktop":       "ubuntu-desktop",
-    "ubuntu-server":        "ubuntu-server",
-    "kubuntu":              "kubuntu-desktop",
-    "kubuntu-desktop":      "kubuntu-desktop",
-    "xubuntu":              "xubuntu-desktop",
-    "xubuntu-desktop":      "xubuntu-desktop",
-    "lubuntu":              "lubuntu-desktop",
-    "lubuntu-desktop":      "lubuntu-desktop",
-    "ubuntu-mate":          "ubuntu-mate-desktop",
-    "ubuntu-mate-desktop":  "ubuntu-mate-desktop",
-    "ubuntu-budgie":        "ubuntu-budgie-desktop",
-    "budgie-desktop":       "ubuntu-budgie-desktop",
-    "ubuntu-studio":        "ubuntustudio-desktop",
-    "ubuntustudio-desktop": "ubuntustudio-desktop",
-    "ubuntukylin":          "ubuntukylin-desktop",
-    "ubuntukylin-desktop":  "ubuntukylin-desktop",
-}
-
-DISTRO2INSTALLER = {
-    "ubuntu-desktop":       "subiquity",
-    "kubuntu-desktop":      "calamares",
-    "xubuntu-desktop":      "calamares",
-    "lubuntu-desktop":      "calamares",
-    "ubuntukylin-desktop":  "calamares",
-    "ubuntu-mate-desktop":  "calamares",
-    "budgie-desktop":       "calamares",
-    "ubuntustudio-desktop": "calamares",
-}
 
 
 class Backend(SysInfoMixin, IsoMixin, DownloadMixin,
