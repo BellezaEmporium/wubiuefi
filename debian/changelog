@@ -1,9 +1,9 @@
-lubie (24.04.4r347) noble; urgency=low
+lubie (26.10r347) noble; urgency=low
 
   [Ismaël Moret]
 
   * Moved from "wubi" to "lubie" (my own "lubie" to say the least : see the definition of "lubie" (french word). Project slowly moving from Ubuntu-only to multi-distro.)
-  * Bump to 24.04.4 (noble)
+  * Bump to 26.10.4 (stonking)
   * Switched from Python 2 to Python 3
   * Rewrote the Makefile to use pip's edition of pypack & modulegraph
   * Bump all subsidiary dependencies

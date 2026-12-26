@@ -79,9 +79,8 @@ class BootloaderMixin(BackendProtocol):
             except Exception as err:
                 log.error(err)
         else:
-            log.error(
-                "Legacy BIOS boot is not supported — Ubuntu dropped it in recent releases."
-            )
+            raise RuntimeError(
+                "Legacy BIOS boot is not supported — Ubuntu dropped it in recent releases.")
 
         self._bcd_already_configured = True
 

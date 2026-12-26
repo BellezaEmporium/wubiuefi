@@ -50,7 +50,7 @@ class BackendTests(unittest.TestCase):
 
         mock_distro = mock.Mock()
         mock_distro.name = 'Ubuntu'
-        mock_distro.version = '24.04'
+        mock_distro.version = '26.10'
         mock_distro.website = 'https://www.ubuntu.com'
         mock_distro.support = 'https://www.ubuntu.com/support'
         self.back.info.distro = mock_distro
@@ -144,6 +144,11 @@ class BackendTests(unittest.TestCase):
         self.back.info.password = 'testpassword'
         self.back.info.iso_path = '/fake/ubuntu.iso'
         self.back.info.distro = mock_distro
+        self.back.info.disks_dir = os.path.join(self.temp_target_dir, 'disks')
+        self.back.info.root_size_mb = 8000
+        self.back.info.home_size_mb = 0
+        self.back.info.usr_size_mb = 4000
+        self.back.info.swap_size_mb = 256
 
         with mock.patch.object(self.back, '_get_source_id', return_value='ubuntu-desktop'):
             self.back.create_preseed()
@@ -168,6 +173,16 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(ai['identity']['username'], 'testuser')
         self.assertEqual(ai['source']['id'], 'ubuntu-desktop')
         self.assertTrue(ai['identity']['password'].startswith('$6$'))
+        disk_command = ai['early-commands'][0]
+        self.assertEqual(disk_command[0:2], [
+            '/bin/sh',
+            '/isodevice' + unix_path(self.temp_target_dir) + '/hooks/prepare-disks.sh',
+        ])
+        self.assertEqual(disk_command[2:], [
+            '/isodevice' + unix_path(self.back.info.disks_dir) + '/root.disk',
+            '/isodevice' + unix_path(self.back.info.disks_dir) + '/usr.disk',
+            '/isodevice' + unix_path(self.back.info.disks_dir) + '/swap.disk',
+        ])
         late = ai['late-commands'][0]
         self.assertEqual(late[0], '/bin/sh')
         self.assertTrue(late[1].startswith('/isodevice/'))

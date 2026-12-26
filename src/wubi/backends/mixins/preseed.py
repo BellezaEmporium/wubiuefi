@@ -43,6 +43,16 @@ class PreseedMixin(BackendProtocol):
         if not autoinstall_base:
             raise Exception("Could not determine target directory for autoinstall")
         password = self.info.password or ""
+        disk_files = [
+            f"/isodevice{unix_path(join_path(self.info.disks_dir, disk + '.disk'))}"
+            for disk in ('root', 'home', 'usr', 'swap')
+            if getattr(self.info, disk + '_size_mb', 0)
+        ] if self.info.disks_dir else []
+        disk_command = [
+            '/bin/sh',
+            f"/isodevice{unix_path(autoinstall_base)}/hooks/prepare-disks.sh",
+            *disk_files,
+        ]
 
         dic = dict(
             locale                  = self.info.locale,
@@ -55,13 +65,14 @@ class PreseedMixin(BackendProtocol):
             hashed_password         = hash_password(password),
             source_id               = self._get_source_id(),
             custom_installation_dir = unix_path(autoinstall_base),
+            disk_command            = disk_command,
         )
         def substitute(match: re.Match[str]) -> str:
             key = match.group(1)
             if key not in dic:
                 return match.group(0)
             raw = dic[key] if dic[key] is not None else ''
-            if key == 'custom_installation_dir':
+            if key in ('custom_installation_dir', 'disk_command'):
                 return str(raw)
             return json.dumps(raw, ensure_ascii=False)
 

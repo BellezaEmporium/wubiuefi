@@ -12,7 +12,7 @@ from ..data  import mappings as win32_mappings
 from ..utils.drive   import Drive
 from ..utils.memory  import get_total_memory_mb
 from ..data.mappings import lang_country2linux_locale
-from ..utils.utils   import join_path, run_command
+from ..utils.utils   import join_path
 
 from .protocols import BackendProtocol
 

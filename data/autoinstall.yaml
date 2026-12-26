@@ -31,6 +31,8 @@ autoinstall:
   error-commands:
     - tar -czf /installer-logs.tar.gz /var/log/installer/
   shutdown: reboot
+  early-commands:
+    - $(disk_command)
   late-commands:
     - ["/bin/sh", "/isodevice$(custom_installation_dir)/hooks/early-command.sh",
        "/isodevice$(custom_installation_dir)"]
